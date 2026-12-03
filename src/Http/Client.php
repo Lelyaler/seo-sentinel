@@ -28,6 +28,32 @@ class Client
             throw new SeoException("Поддерживаются только http и https протоколы.");
         }
 
+        if (!function_exists('curl_init')) {
+            $start = microtime(true);
+            $ctx = stream_context_create([
+                'http' => [
+                    'method' => 'GET',
+                    'timeout' => $this->timeout,
+                    'user_agent' => $this->userAgent,
+                    'ignore_errors' => true,
+                ],
+                'ssl' => [
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                ],
+            ]);
+            $content = @file_get_contents($url, false, $ctx);
+            if ($content === false) {
+                throw new SeoException("cURL недоступен и не удалось загрузить URL. Используйте режим вставки HTML.");
+            }
+            return [
+                'content' => $content,
+                'status' => 200,
+                'total_time' => round(microtime(true) - $start, 2),
+                'final_url' => $url,
+            ];
+        }
+
         $ch = curl_init();
         $responseHeaders = [];
 
