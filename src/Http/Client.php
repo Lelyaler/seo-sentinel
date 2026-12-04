@@ -20,14 +20,7 @@ class Client
      */
     public function get(string $url): array
     {
-        if (!filter_var($url, FILTER_VALIDATE_URL)) {
-            throw new SeoException("Некорректный URL: {$url}");
-        }
-
-        $scheme = parse_url($url, PHP_URL_SCHEME);
-        if (!in_array($scheme, ['http', 'https'], true)) {
-            throw new SeoException("Поддерживаются только http и https протоколы.");
-        }
+        $this->assertSafeUrl($url);
 
         if (!function_exists('curl_init')) {
             $start = microtime(true);
@@ -124,5 +117,45 @@ class Client
             'total_time' => round($totalTime, 2),
             'final_url' => $finalUrl,
         ];
+    }
+
+    /**
+     * Validate URL syntax, protocol, and block private/reserved SSRF targets.
+     *
+     * @param string $url
+     * @throws SeoException
+     */
+    public function assertSafeUrl(string $url): void
+    {
+        if (!filter_var($url, FILTER_VALIDATE_URL)) {
+            throw new SeoException("Некорректный URL: {$url}");
+        }
+
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            throw new SeoException("Поддерживаются только http и https протоколы.");
+        }
+
+        $rawHost = (string) parse_url($url, PHP_URL_HOST);
+        $host = strtolower(trim($rawHost, '[]'));
+        if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            throw new SeoException("Доступ к локальным или внутренним адресам запрещён (SSRF).");
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            if (!filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                throw new SeoException("Доступ к приватным или зарезервированным IP запрещён (SSRF).");
+            }
+            return;
+        }
+
+        $resolvedIps = @gethostbynamel($host);
+        if (is_array($resolvedIps)) {
+            foreach ($resolvedIps as $ip) {
+                if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                    throw new SeoException("Домен резолвится во внутренний IP-адрес (SSRF).");
+                }
+            }
+        }
     }
 }
