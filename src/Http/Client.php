@@ -15,7 +15,7 @@ class Client
      * Fetch HTML from URL with safety and error handling
      *
      * @param string $url
-     * @return array{content: string, status: int, total_time: float, final_url: string}
+     * @return array{content: string, status: int, total_time: float, final_url: string, headers: array<string, string>}
      * @throws SeoException
      */
     public function get(string $url): array
@@ -45,6 +45,7 @@ class Client
                 'status' => 200,
                 'total_time' => round(microtime(true) - $start, 2),
                 'final_url' => $url,
+                'headers' => [],
             ];
         }
 
@@ -116,7 +117,23 @@ class Client
             'status' => $status,
             'total_time' => round($totalTime, 2),
             'final_url' => $finalUrl,
+            'headers' => $responseHeaders,
         ];
+    }
+
+    /**
+     * Fetch an optional resource (e.g. /llms.txt), returning null on HTTP/network errors.
+     *
+     * @param string $url
+     * @return array{content: string, status: int, total_time: float, final_url: string, headers: array<string, string>}|null
+     */
+    public function fetchOptional(string $url): ?array
+    {
+        try {
+            return $this->get($url);
+        } catch (SeoException) {
+            return null;
+        }
     }
 
     /**

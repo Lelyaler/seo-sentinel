@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SeoSentinel\Service;
 
 use SeoSentinel\Analyzer\CompetitorAnalyzer;
+use SeoSentinel\Analyzer\HeaderAnalyzer;
 use SeoSentinel\Analyzer\PageCrawler;
 use SeoSentinel\Evaluator\GeoScorer;
 use SeoSentinel\Generator\CopywriterBriefGenerator;
@@ -18,6 +19,7 @@ class AuditService
 {
     private Client $httpClient;
     private PageCrawler $crawler;
+    private HeaderAnalyzer $headerAnalyzer;
     private CompetitorAnalyzer $competitorAnalyzer;
     private SchemaGenerator $schemaGenerator;
     private GeoScorer $geoScorer;
@@ -29,6 +31,7 @@ class AuditService
     {
         $this->httpClient = new Client();
         $this->crawler = new PageCrawler();
+        $this->headerAnalyzer = new HeaderAnalyzer();
         $this->competitorAnalyzer = new CompetitorAnalyzer();
         $this->schemaGenerator = new SchemaGenerator();
         $this->geoScorer = new GeoScorer();
@@ -51,8 +54,10 @@ class AuditService
         $html = $response['content'];
         $finalUrl = $response['final_url'];
         $loadTime = $response['total_time'];
+        $headers = $response['headers'] ?? [];
+        $llmsTxt = $this->probeLlmsTxt($finalUrl);
 
-        return $this->processAudit($html, $url, $finalUrl, $keyword, $loadTime, 'live_crawler');
+        return $this->processAudit($html, $url, $finalUrl, $keyword, $loadTime, 'live_crawler', $headers, $llmsTxt);
     }
 
     /**
@@ -76,6 +81,8 @@ class AuditService
      * @param string $keyword
      * @param float $loadTime
      * @param string $sourceMode
+     * @param array<string, string> $headers
+     * @param array<string, mixed>|null $llmsTxt
      * @return array<string, mixed>
      */
     private function processAudit(
@@ -84,11 +91,17 @@ class AuditService
         string $finalUrl,
         string $keyword,
         float $loadTime,
-        string $sourceMode
+        string $sourceMode,
+        array $headers = [],
+        ?array $llmsTxt = null
     ): array {
         // 1. Parse Page DOM
         $pageData = $this->crawler->analyze($html, $finalUrl);
         $pageData['load_time'] = $loadTime;
+        if ($llmsTxt !== null) {
+            $pageData['llms_txt'] = $llmsTxt;
+        }
+        $headerData = $this->headerAnalyzer->analyze($headers);
 
         $title = $pageData['title']['text'] ?? '';
         $desc = $pageData['meta_description']['text'] ?? '';
@@ -129,6 +142,7 @@ class AuditService
                 'geo_grade' => $geoData['grade'],
             ],
             'page' => $pageData,
+            'http_headers' => $headerData,
             'serp_preview' => $serpData,
             'competitors_gap' => $competitorData,
             'schema_generated' => $schemaData,
@@ -200,5 +214,31 @@ class AuditService
         }
 
         return min(100, $score);
+    }
+
+    /**
+     * Check whether /llms.txt exists at the root of the audited domain.
+     *
+     * @param string $url
+     * @return array{present: bool, url: string, bytes: int}
+     */
+    private function probeLlmsTxt(string $url): array
+    {
+        $parsed = parse_url($url);
+        $scheme = $parsed['scheme'] ?? 'https';
+        $host = $parsed['host'] ?? '';
+        if ($host === '') {
+            return ['present' => false, 'url' => '', 'bytes' => 0];
+        }
+
+        $llmsUrl = "{$scheme}://{$host}/llms.txt";
+        $res = $this->httpClient->fetchOptional($llmsUrl);
+        $present = $res !== null && trim($res['content']) !== '';
+
+        return [
+            'present' => $present,
+            'url' => $llmsUrl,
+            'bytes' => $present ? strlen($res['content']) : 0,
+        ];
     }
 }

@@ -32,4 +32,11 @@ final class GeoScorerTest extends TestCase
 
         $this->assertLessThanOrEqual($r['max_score'], $r['score']);
     }
+
+    public function testLlmsTxtPresenceAddsStrength(): void
+    {
+        $r = (new GeoScorer())->evaluate(['llms_txt' => ['present' => true]], 'seo');
+
+        $this->assertStringContainsString('/llms.txt', implode(' ', $r['strengths']));
+    }
 }

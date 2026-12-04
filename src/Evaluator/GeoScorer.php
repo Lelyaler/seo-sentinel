@@ -96,6 +96,15 @@ class GeoScorer
             $recommendations[] = "Критически мало текста ({$wordCount} слов). Нейросеть посчитает страницу «thin content» и не включит в ответы.";
         }
 
+        // 5. Optional llms.txt check (when live-crawled)
+        if (isset($pageData['llms_txt']) && is_array($pageData['llms_txt'])) {
+            if (!empty($pageData['llms_txt']['present'])) {
+                $strengths[] = 'Найден файл /llms.txt для ИИ-краулеров и агентов.';
+            } else {
+                $recommendations[] = 'Добавьте файл /llms.txt в корень сайта, чтобы AI-поисковики и агенты быстрее понимали структуру и услуги.';
+            }
+        }
+
         // Grade calculation
         $grade = match (true) {
             $score >= 85 => 'A (Отлично)',
