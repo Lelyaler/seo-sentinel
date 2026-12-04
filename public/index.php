@@ -654,6 +654,58 @@ if (!empty($targetUrl) || !empty($rawHtml)) {
                             <?php endforeach; ?>
                         </div>
                     </div>
+
+                    <!-- HTTP Headers & /llms.txt -->
+                    <?php
+                        $httpHeaders = $auditResult['http_headers'] ?? [];
+                        $llmsTxt = $auditResult['page']['llms_txt'] ?? null;
+                    ?>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-800">
+                        <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                            <div class="text-xs font-bold text-white flex items-center justify-between">
+                                <span>/llms.txt (AI Crawlers)</span>
+                                <?php if (is_array($llmsTxt)): ?>
+                                    <?php if (!empty($llmsTxt['present'])): ?>
+                                        <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">Найден (<?= (int) ($llmsTxt['bytes'] ?? 0) ?> Б)</span>
+                                    <?php else: ?>
+                                        <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400">Не найден</span>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400">Только при URL-аудите</span>
+                                <?php endif; ?>
+                            </div>
+                            <p class="text-[11px] text-slate-400">
+                                Структурированный Markdown-файл в корне домена для быстрого чтения сайта ИИ-агентами.
+                            </p>
+                        </div>
+
+                        <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                            <div class="text-xs font-bold text-white flex items-center justify-between">
+                                <span>HTTP-заголовки (SEO & Security)</span>
+                                <?php if (!empty($httpHeaders['available'])): ?>
+                                    <span class="px-2 py-0.5 rounded <?= empty($httpHeaders['blocked_by_header']) ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400' ?>">
+                                        <?= empty($httpHeaders['blocked_by_header']) ? 'OK' : 'X-Robots-Tag: noindex' ?>
+                                    </span>
+                                <?php else: ?>
+                                    <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400">Нет данных</span>
+                                <?php endif; ?>
+                            </div>
+                            <?php if (!empty($httpHeaders['available'])): ?>
+                                <div class="text-[11px] text-slate-300 space-y-1">
+                                    <div>UTF-8: <strong><?= !empty($httpHeaders['has_utf8']) ? 'Да' : 'Нет' ?></strong> · nosniff: <strong><?= !empty($httpHeaders['has_nosniff']) ? 'Да' : 'Нет' ?></strong> · HSTS: <strong><?= !empty($httpHeaders['has_hsts']) ? 'Да' : 'Нет' ?></strong></div>
+                                    <?php if (!empty($httpHeaders['warnings'])): ?>
+                                        <ul class="list-disc list-inside text-amber-300 space-y-0.5">
+                                            <?php foreach ($httpHeaders['warnings'] as $hw): ?>
+                                                <li><?= htmlspecialchars($hw, ENT_QUOTES, 'UTF-8') ?></li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    <?php endif; ?>
+                                </div>
+                            <?php else: ?>
+                                <p class="text-[11px] text-slate-400">Доступно при сканировании по URL (в режиме вставки HTML заголовки не передаются).</p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
                 </div>
             </div>
         <?php endif; ?>
